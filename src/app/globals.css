@@ -1,26 +1,149 @@
 @import "tailwindcss";
 
+/* ---------------------------------------------------------------------------
+   Sefton Roofing & General Building — design tokens
+   Warm architectural neutrals + a single muted clay/copper accent.
+   --------------------------------------------------------------------------- */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Surfaces */
+  --background: #f7f4ef; /* bone  */
+  --foreground: #14110e; /* ink   */
+
+  --ink: #14110e;
+  --ink-soft: #1f1b17;
+  --ink-line: #2e2822;
+
+  --bone: #f7f4ef;
+  --sand: #ebe5da;
+  --sand-deep: #ded6c8;
+
+  --ash: #6e675e; /* muted body text on light */
+  --ash-light: #a9a196; /* muted body text on dark  */
+
+  --clay: #a65c31; /* accent */
+  --clay-soft: #c07f52;
+
+  --rule-light: rgba(20, 17, 14, 0.12);
+  --rule-dark: rgba(247, 244, 239, 0.14);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-line: var(--ink-line);
+
+  --color-bone: var(--bone);
+  --color-sand: var(--sand);
+  --color-sand-deep: var(--sand-deep);
+
+  --color-ash: var(--ash);
+  --color-ash-light: var(--ash-light);
+
+  --color-clay: var(--clay);
+  --color-clay-soft: var(--clay-soft);
+
+  --color-rule: var(--rule-light);
+  --color-rule-dark: var(--rule-dark);
+
+  --font-sans: var(--font-space-grotesk);
+  --font-display: var(--font-gelasio);
+  /* Micro labels — same grotesk, set uppercase with wide tracking. */
+  --font-label: var(--font-space-grotesk);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
+  background: var(--ink);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  /* `clip` rather than `hidden`: `hidden` would make the body a scroll
+     container and break the hero's `position: sticky` stage. */
+  overflow-x: clip;
+}
+
+/* Fine film grain over the hero footage. */
+@utility grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+/* Anchor targets clear the fixed header */
+:where(section[id]) {
+  scroll-margin-top: 5.5rem;
+}
+
+::selection {
+  background: var(--clay);
+  color: var(--bone);
+}
+
+/* Consistent, visible focus treatment everywhere */
+:where(a, button, [tabindex]):focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* --- Hero scroll stage -----------------------------------------------------
+   The hero wrapper is a long scroll track; the stage inside it is sticky, so
+   the video stays in view while ScrollTrigger scrubs the playhead.            */
+.hero-track {
+  height: 300svh;
+}
+
+@media (min-width: 768px) {
+  .hero-track {
+    height: 380svh;
+  }
+}
+
+/* Reduced motion: no long pinned scroll, hero collapses to a single screen. */
+.hero-track[data-reduced="true"] {
+  height: auto;
+}
+
+/* Prevent a flash of un-animated hero copy before GSAP takes over. */
+.hero-phase[data-phase]:not([data-phase="0"]) {
+  opacity: 0;
+}
+
+.hero-track[data-reduced="true"] .hero-phase[data-phase]:not([data-phase="0"]) {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Hero scroll cue */
+@keyframes heroCue {
+  0% {
+    transform: translateY(-100%);
+  }
+  60%,
+  100% {
+    transform: translateY(300%);
+  }
+}
+
+/* Continuous keyword band. The track holds two identical copies, so shifting
+   it by half its width loops seamlessly. */
+@keyframes marqueeX {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
 }
