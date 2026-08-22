@@ -76,6 +76,17 @@ body {
   background-repeat: repeat;
 }
 
+/* Room for the mobile call bar so it never covers footer content. */
+body.has-call-bar {
+  padding-bottom: 4.75rem;
+}
+
+@media (min-width: 1024px) {
+  body.has-call-bar {
+    padding-bottom: 0;
+  }
+}
+
 /* Anchor targets clear the fixed header */
 :where(section[id]) {
   scroll-margin-top: 5.5rem;

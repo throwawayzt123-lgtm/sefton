@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef } from "react";
-import { navLinks, site } from "@/data/site";
+import type { ClientConfig } from "@/data/clients";
+import { navLinks } from "@/data/clients/types";
 import { useReveal } from "@/lib/reveal";
 import { Container } from "./ui";
 
@@ -24,7 +25,7 @@ function ArrowUp({ className = "" }: { className?: string }) {
   );
 }
 
-export default function SiteFooter() {
+export default function SiteFooter({ client }: { client: ClientConfig }) {
   const rootRef = useRef<HTMLElement>(null);
   const year = new Date().getFullYear();
 
@@ -53,14 +54,13 @@ export default function SiteFooter() {
         >
           <div data-footer-col className="lg:col-span-5">
             <p className="font-display text-2xl font-semibold leading-tight tracking-[-0.018em] sm:text-3xl">
-              Sefton Roofing
+              {client.shortName}
               <span className="block italic text-clay-soft">
-                &amp; General Building
+                {client.tagline}
               </span>
             </p>
             <p className="mt-5 max-w-sm text-sm leading-relaxed text-ash-light">
-              Roofing, roofline and general building work for homes and
-              properties in Macclesfield and the surrounding areas.
+              {client.copy.footer.blurb}
             </p>
           </div>
 
@@ -95,28 +95,28 @@ export default function SiteFooter() {
               Contact
             </p>
             <a
-              href={site.phoneHref}
+              href={client.phoneHref}
               className="mt-5 block font-display text-2xl font-medium tracking-[-0.018em] text-bone transition-colors duration-300 hover:text-clay-soft"
             >
-              {site.phoneDisplay}
+              {client.phoneDisplay}
             </a>
             <address className="mt-5 text-sm not-italic leading-relaxed text-ash-light">
               <a
-                href={site.mapsUrl}
+                href={client.mapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="transition-colors duration-300 hover:text-bone"
               >
-                {site.address.street}
+                {client.address.street}
                 <br />
-                {site.address.city} {site.address.postcode}
+                {client.address.city} {client.address.postcode}
                 <br />
-                {site.address.country}
+                {client.address.country}
               </a>
             </address>
             <p className="mt-5 text-sm text-ash-light">
               <span className="text-bone/60">Service area — </span>
-              {site.serviceArea}
+              {client.serviceArea}
             </p>
           </div>
         </div>
@@ -126,7 +126,7 @@ export default function SiteFooter() {
           className="flex flex-col gap-4 py-8 sm:flex-row sm:items-center sm:justify-between"
         >
           <p className="font-label text-[10px] uppercase tracking-[0.2em] text-ash-light">
-            &copy; {year} {site.name}
+            &copy; {year} {client.name}
           </p>
           <a
             href="#home"
@@ -147,7 +147,7 @@ export default function SiteFooter() {
             data-footer-wordmark
             className="translate-y-[16%] whitespace-nowrap font-display text-[16.5vw] font-semibold leading-[0.78] tracking-[-0.03em] text-bone/6"
           >
-            Sefton Roofing
+            {client.shortName}
           </p>
         </Container>
       </div>

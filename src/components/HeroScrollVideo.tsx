@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { site } from "@/data/site";
+import type { ClientConfig } from "@/data/clients";
 import {
   gsap,
   ScrollTrigger,
@@ -10,15 +10,18 @@ import {
 } from "@/lib/gsap";
 import { ArrowIcon, Container, PhoneIcon } from "./ui";
 
-const HERO_VIDEO_SRC = "/herobg.mp4";
-
-/** Panel alignment alternates down the hero: left → right → left → right. */
-const PHASE_ALIGN = ["left", "right", "left", "right"] as const;
+/** Panels alternate down the hero: left → right → left → right … */
+const alignOf = (i: number) => (i % 2 === 0 ? "left" : "right") as Align;
 /** Direction each panel's copy travels in from, and back out to. */
-const PHASE_DIR = [-1, 1, -1, 1];
-const PHASE_COUNT = PHASE_ALIGN.length;
+const dirOf = (i: number) => (i % 2 === 0 ? -1 : 1);
 
-type Align = (typeof PHASE_ALIGN)[number];
+type Align = "left" | "right";
+
+/**
+ * Seeks closer together than this land on the same decoded frame, so issuing
+ * them only burns decoder time. The hero clip runs at 12fps.
+ */
+const MIN_SEEK_DELTA = 1 / 26;
 
 /* -------------------------------------------------------------------------- */
 
@@ -34,10 +37,12 @@ function CornerTick({ position }: { position: string }) {
 /** Small numbered marker that mirrors itself on right-aligned panels. */
 function PhaseMeta({
   index,
+  total,
   align,
   children,
 }: {
   index: number;
+  total: number;
   align: Align;
   children: ReactNode;
 }) {
@@ -50,7 +55,9 @@ function PhaseMeta({
     >
       <span className="text-clay-soft">
         {String(index + 1).padStart(2, "0")}
-        <span className="text-bone/40">/{String(PHASE_COUNT).padStart(2, "0")}</span>
+        <span className="text-bone/40">
+          /{String(total).padStart(2, "0")}
+        </span>
       </span>
       <span aria-hidden="true" className="h-px w-8 bg-clay/70 sm:w-12" />
       <span>{children}</span>
@@ -93,10 +100,14 @@ function PhaseShell({
  * so the frame stays in view while ScrollTrigger drives a proxy object that
  * writes straight to `video.currentTime`. No React state is touched per frame.
  */
-export default function HeroScrollVideo() {
+export default function HeroScrollVideo({ client }: { client: ClientConfig }) {
   const trackRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [reduced, setReduced] = useState(false);
+
+  const { hero } = client.copy;
+  /** Opening panel plus each storytelling phase. */
+  const panelCount = hero.phases.length + 1;
 
   /* Reduced motion is a runtime question, so resolve it after mount. */
   useEffect(() => {
@@ -147,7 +158,7 @@ export default function HeroScrollVideo() {
       /* One-off entrance for the opening panel (not scroll-linked). */
       gsap.from(linesOf(0), {
         autoAlpha: 0,
-        x: PHASE_DIR[0] * 70,
+        x: dirOf(0) * 70,
         duration: 1.15,
         stagger: 0.1,
         delay: 0.25,
@@ -180,27 +191,26 @@ export default function HeroScrollVideo() {
         tl.to(panels[i], { autoAlpha: 1, duration: 4 }, at);
         tl.fromTo(
           linesOf(i),
-          { x: PHASE_DIR[i] * 120, autoAlpha: 0 },
+          { x: dirOf(i) * 120, autoAlpha: 0 },
           { x: 0, autoAlpha: 1, duration: 9, stagger: 0.9 },
           at,
         );
       };
       const phaseOut = (i: number, at: number) => {
-        tl.to(linesOf(i), {
-          x: PHASE_DIR[i] * 100,
-          autoAlpha: 0,
-          duration: 8,
-          stagger: 0.6,
-        }, at);
+        tl.to(
+          linesOf(i),
+          { x: dirOf(i) * 100, autoAlpha: 0, duration: 8, stagger: 0.6 },
+          at,
+        );
         tl.to(panels[i], { autoAlpha: 0, duration: 4 }, at + 5);
       };
 
-      phaseOut(0, 14);
-      phaseIn(1, 25);
-      phaseOut(1, 43);
-      phaseIn(2, 53);
-      phaseOut(2, 69);
-      phaseIn(3, 79);
+      /* Panels share the track evenly, so the schedule holds for any count. */
+      const slot = 100 / panels.length;
+      panels.forEach((_, i) => {
+        if (i > 0) phaseIn(i, i * slot + slot * 0.04);
+        if (i < panels.length - 1) phaseOut(i, (i + 1) * slot - slot * 0.32);
+      });
       tl.to({}, { duration: 100 }, 0); // hold the timeline open to 100 units
 
       /* ---------------- Video playhead, driven by the same scroll --------- */
@@ -216,15 +226,18 @@ export default function HeroScrollVideo() {
         let target = 0;
         let seeking = false;
         let seekStartedAt = 0;
+        let ticking = false;
 
         const applySeek = () => {
           const duration = video.duration;
           if (!Number.isFinite(duration)) return;
           // Stop a hair short of the end; some browsers stall on the last frame.
           const t = gsap.utils.clamp(0, duration - 0.05, target);
-          // A pending seek is left alone unless it has clearly stalled (Safari).
-          if (seeking && performance.now() - seekStartedAt < 350) return;
-          if (Math.abs(video.currentTime - t) < 1 / 60) return;
+          // Never stack seeks — queueing them is what makes scrubbing lurch.
+          // The timeout is stuck-decoder recovery only, not a throttle.
+          if (seeking && performance.now() - seekStartedAt < 600) return;
+          // Below roughly one frame there is nothing new to show.
+          if (Math.abs(video.currentTime - t) < MIN_SEEK_DELTA) return;
           seeking = true;
           seekStartedAt = performance.now();
           video.currentTime = t;
@@ -236,10 +249,27 @@ export default function HeroScrollVideo() {
 
         video.addEventListener("seeked", onSeeked);
         video.addEventListener("error", onSeeked);
-        gsap.ticker.add(applySeek);
+
+        /* The seek loop only runs while the hero is actually on screen —
+           there is no reason to poll the decoder from the footer. */
+        const setTicking = (on: boolean) => {
+          if (on === ticking) return;
+          ticking = on;
+          if (on) gsap.ticker.add(applySeek);
+          else gsap.ticker.remove(applySeek);
+        };
+        setTicking(true);
+
+        const visibility = ScrollTrigger.create({
+          trigger: track,
+          start: "top bottom",
+          end: "bottom top",
+          onToggle: (self) => setTicking(self.isActive),
+        });
 
         disposeSeeker = () => {
-          gsap.ticker.remove(applySeek);
+          setTicking(false);
+          visibility.kill();
           video.removeEventListener("seeked", onSeeked);
           video.removeEventListener("error", onSeeked);
         };
@@ -292,7 +322,7 @@ export default function HeroScrollVideo() {
       <div className="sticky top-0 h-[100svh] w-full overflow-hidden">
         <video
           ref={videoRef}
-          src={HERO_VIDEO_SRC}
+          src={client.heroVideo}
           muted
           playsInline
           preload="auto"
@@ -304,18 +334,15 @@ export default function HeroScrollVideo() {
           className="absolute inset-0 h-full w-full object-cover object-center"
         />
 
-        {/* Deliberately light grading — enough for legible type, no more. */}
+        {/* Deliberately light grading — enough for legible type, no more.
+            Both gradients live on one layer: everything stacked over the
+            video is recomposited on every seek, so layer count is a real
+            cost here. The grain the other sections use is deliberately
+            absent — a full-viewport `mix-blend-overlay` over a scrubbing
+            video is the single most expensive thing that could sit here. */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/15 to-ink/30"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 hidden bg-[radial-gradient(120%_90%_at_50%_50%,transparent_35%,rgba(20,17,14,0.55)_100%)] lg:block"
-        />
-        <div
-          aria-hidden="true"
-          className="grain pointer-events-none absolute inset-0 opacity-[0.06] mix-blend-overlay"
+          className="absolute inset-0 bg-[linear-gradient(to_top,rgba(20,17,14,0.8),rgba(20,17,14,0.15)_50%,rgba(20,17,14,0.3)),radial-gradient(120%_90%_at_50%_50%,transparent_35%,rgba(20,17,14,0.5)_100%)]"
         />
 
         {/* Architectural frame with corner ticks */}
@@ -332,36 +359,37 @@ export default function HeroScrollVideo() {
         {/* Vertical edge label — only where there is margin to spare */}
         <span
           aria-hidden="true"
-          className="absolute left-9 top-1/2 hidden -translate-y-1/2 [writing-mode:vertical-rl] font-label text-[10px] uppercase tracking-[0.34em] text-bone/45 2xl:block"
+          className="absolute left-9 top-1/2 hidden -translate-y-1/2 font-label text-[10px] uppercase tracking-[0.34em] text-bone/45 [writing-mode:vertical-rl] 2xl:block"
         >
-          {site.phoneDisplay}
+          {client.phoneDisplay}
         </span>
 
         {/* ------------------------------------------------ Copy phases */}
         <div className="relative z-10 h-full">
           <Container className="h-full">
             <div className="relative h-full">
-              {/* ---------------------------------------------- Phase 0 */}
-              <PhaseShell index={0} align={PHASE_ALIGN[0]}>
-                <PhaseMeta index={0} align={PHASE_ALIGN[0]}>
-                  Roofing &amp; General Building — Macclesfield
+              {/* Opening panel */}
+              <PhaseShell index={0} align={alignOf(0)}>
+                <PhaseMeta index={0} total={panelCount} align={alignOf(0)}>
+                  {hero.eyebrow}
                 </PhaseMeta>
 
                 <h1
                   data-line
                   className="mt-7 font-display text-[clamp(2.6rem,5.6vw,4.75rem)] font-semibold leading-[0.96] tracking-[-0.02em] text-bone"
                 >
-                  Built Above.
+                  {hero.headlineLead}
                   <br />
-                  <span className="italic text-clay-soft">Built to Last.</span>
+                  <span className="italic text-clay-soft">
+                    {hero.headlineAccent}
+                  </span>
                 </h1>
 
                 <p
                   data-line
                   className="mt-8 max-w-xl text-base leading-relaxed text-bone/85 sm:text-lg"
                 >
-                  Professional roofing and building services for homes across
-                  Macclesfield and the surrounding areas.
+                  {hero.sub}
                 </p>
 
                 <div
@@ -372,83 +400,67 @@ export default function HeroScrollVideo() {
                     href="#contact"
                     className="group inline-flex items-center justify-center gap-2.5 rounded-full bg-bone px-7 py-4 text-[13px] font-medium uppercase tracking-[0.14em] text-ink transition-colors duration-300 hover:bg-clay hover:text-bone"
                   >
-                    Get a Quote
+                    {hero.primaryCta}
                     <ArrowIcon className="transition-transform duration-300 group-hover:translate-x-1" />
                   </a>
                   <a
-                    href={site.phoneHref}
+                    href={client.phoneHref}
                     className="inline-flex items-center justify-center gap-2.5 rounded-full border border-bone/35 px-7 py-4 text-[13px] font-medium tracking-[0.08em] text-bone transition-colors duration-300 hover:border-bone hover:bg-bone hover:text-ink"
                   >
                     <PhoneIcon />
-                    {site.phoneDisplay}
+                    {client.phoneDisplay}
                   </a>
                 </div>
               </PhaseShell>
 
-              {/* ---------------------------------------------- Phase 1 */}
-              <PhaseShell index={1} align={PHASE_ALIGN[1]}>
-                <PhaseMeta index={1} align={PHASE_ALIGN[1]}>
-                  Our approach
-                </PhaseMeta>
-                <p
-                  data-line
-                  className="mt-7 font-display text-[clamp(1.9rem,5.2vw,3.9rem)] font-semibold leading-[1.08] tracking-[-0.018em] text-bone"
-                >
-                  Reliable workmanship,
-                  <br className="hidden sm:block" /> from roofline to finish.
-                </p>
-                <p
-                  data-line
-                  className="mt-7 max-w-lg text-base leading-relaxed text-bone/80"
-                >
-                  Roofing, maintenance, cladding, insulation, guttering and
-                  general building work delivered with care.
-                </p>
-              </PhaseShell>
+              {/* Storytelling panels */}
+              {hero.phases.map((phase, phaseIndex) => {
+                const index = phaseIndex + 1;
+                const align = alignOf(index);
+                return (
+                  <PhaseShell key={phase.meta} index={index} align={align}>
+                    <PhaseMeta index={index} total={panelCount} align={align}>
+                      {phase.meta}
+                    </PhaseMeta>
 
-              {/* ---------------------------------------------- Phase 2 */}
-              <PhaseShell index={2} align={PHASE_ALIGN[2]}>
-                <PhaseMeta index={2} align={PHASE_ALIGN[2]}>
-                  Built for the weather
-                </PhaseMeta>
-                <p
-                  data-line
-                  className="mt-7 font-display text-[clamp(1.9rem,5.2vw,3.9rem)] font-semibold leading-[1.08] tracking-[-0.018em] text-bone"
-                >
-                  Protection built
-                  <br className="hidden sm:block" /> for every season.
-                </p>
-                <p
-                  data-line
-                  className="mt-7 max-w-lg text-base leading-relaxed text-bone/80"
-                >
-                  Practical solutions for the structure, exterior and finish of
-                  your property.
-                </p>
-              </PhaseShell>
+                    <p
+                      data-line
+                      className="mt-7 font-display text-[clamp(1.9rem,5.2vw,3.9rem)] font-semibold leading-[1.08] tracking-[-0.018em] text-bone"
+                    >
+                      {phase.lines.map((line, lineIndex) => (
+                        <span key={line}>
+                          {lineIndex > 0 ? (
+                            <br className="hidden sm:block" />
+                          ) : null}
+                          {lineIndex > 0 ? " " : null}
+                          {line}
+                        </span>
+                      ))}
+                    </p>
 
-              {/* ---------------------------------------------- Phase 3 */}
-              <PhaseShell index={3} align={PHASE_ALIGN[3]}>
-                <PhaseMeta index={3} align={PHASE_ALIGN[3]}>
-                  Get in touch
-                </PhaseMeta>
-                <p
-                  data-line
-                  className="mt-7 font-display text-[clamp(1.9rem,5.2vw,3.9rem)] font-semibold leading-[1.08] tracking-[-0.018em] text-bone"
-                >
-                  Your property deserves
-                  <br className="hidden sm:block" /> dependable workmanship.
-                </p>
-                <div data-line className="mt-10">
-                  <a
-                    href="#contact"
-                    className="group inline-flex items-center justify-center gap-2.5 rounded-full bg-clay px-7 py-4 text-[13px] font-medium uppercase tracking-[0.14em] text-bone transition-colors duration-300 hover:bg-bone hover:text-ink"
-                  >
-                    Request a Quote
-                    <ArrowIcon className="transition-transform duration-300 group-hover:translate-x-1" />
-                  </a>
-                </div>
-              </PhaseShell>
+                    {phase.body ? (
+                      <p
+                        data-line
+                        className="mt-7 max-w-lg text-base leading-relaxed text-bone/80"
+                      >
+                        {phase.body}
+                      </p>
+                    ) : null}
+
+                    {phase.cta ? (
+                      <div data-line className="mt-10">
+                        <a
+                          href="#contact"
+                          className="group inline-flex items-center justify-center gap-2.5 rounded-full bg-clay px-7 py-4 text-[13px] font-medium uppercase tracking-[0.14em] text-bone transition-colors duration-300 hover:bg-bone hover:text-ink"
+                        >
+                          {phase.cta}
+                          <ArrowIcon className="transition-transform duration-300 group-hover:translate-x-1" />
+                        </a>
+                      </div>
+                    ) : null}
+                  </PhaseShell>
+                );
+              })}
             </div>
           </Container>
         </div>
@@ -458,7 +470,7 @@ export default function HeroScrollVideo() {
           <Container>
             <div className="mb-3 flex items-end justify-between gap-6">
               <p className="hidden font-label text-[10px] uppercase tracking-[0.24em] text-bone/55 sm:block">
-                {site.serviceArea}
+                {client.serviceArea}
               </p>
               <div
                 data-scroll-cue
@@ -489,27 +501,16 @@ export default function HeroScrollVideo() {
         <div className="border-t border-ink-line bg-ink py-16">
           <Container>
             <div className="grid gap-10 sm:grid-cols-3">
-              {[
-                {
-                  title: "Reliable workmanship, from roofline to finish.",
-                  body: "Roofing, maintenance, cladding, insulation, guttering and general building work delivered with care.",
-                },
-                {
-                  title: "Protection built for every season.",
-                  body: "Practical solutions for the structure, exterior and finish of your property.",
-                },
-                {
-                  title: "Your property deserves dependable workmanship.",
-                  body: "Speak to us about the work you need and we will talk it through.",
-                },
-              ].map((item) => (
-                <div key={item.title}>
-                  <p className="font-display text-2xl font-medium leading-snug tracking-[-0.018em] text-bone">
-                    {item.title}
+              {hero.phases.map((phase) => (
+                <div key={phase.meta}>
+                  <p className="font-display text-2xl font-semibold leading-snug tracking-[-0.015em] text-bone">
+                    {phase.lines.join(" ")}
                   </p>
-                  <p className="mt-3 text-sm leading-relaxed text-ash-light">
-                    {item.body}
-                  </p>
+                  {phase.body ? (
+                    <p className="mt-3 text-sm leading-relaxed text-ash-light">
+                      {phase.body}
+                    </p>
+                  ) : null}
                 </div>
               ))}
             </div>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { navLinks, site } from "@/data/site";
+import type { ClientConfig } from "@/data/clients";
+import { navLinks } from "@/data/clients/types";
 import { gsap, ScrollTrigger, useIsomorphicLayoutEffect } from "@/lib/gsap";
 import { ArrowIcon, Container, PhoneIcon } from "./ui";
 
@@ -40,7 +41,7 @@ function BrandMark({ className = "" }: { className?: string }) {
   );
 }
 
-export default function SiteHeader() {
+export default function SiteHeader({ client }: { client: ClientConfig }) {
   const [solid, setSolid] = useState(false);
   const [open, setOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
@@ -151,14 +152,14 @@ export default function SiteHeader() {
               <BrandMark className={onLight ? "text-clay" : "text-bone"} />
               <span className="flex flex-col leading-none">
                 <span className="font-display text-lg font-semibold tracking-[-0.018em] sm:text-xl">
-                  Sefton Roofing
+                  {client.shortName}
                 </span>
                 <span
                   className={`mt-1 font-label text-[9px] uppercase tracking-[0.24em] ${
                     onLight ? "text-ash" : "text-bone/70"
                   }`}
                 >
-                  &amp; General Building
+                  {client.tagline}
                 </span>
               </span>
             </a>
@@ -188,7 +189,7 @@ export default function SiteHeader() {
 
             <div className="flex items-center gap-3">
               <a
-                href={site.phoneHref}
+                href={client.phoneHref}
                 className={`hidden items-center gap-2 rounded-full border px-5 py-2.5 text-[13px] font-medium tracking-[0.06em] transition-colors duration-300 lg:inline-flex ${
                   onLight
                     ? "border-ink/20 text-ink hover:border-clay hover:text-clay"
@@ -196,7 +197,7 @@ export default function SiteHeader() {
                 }`}
               >
                 <PhoneIcon />
-                {site.phoneDisplay}
+                {client.phoneDisplay}
               </a>
 
               <button
@@ -257,12 +258,12 @@ export default function SiteHeader() {
             </ul>
             <div data-menu-item className="mt-7 flex flex-col gap-3">
               <a
-                href={site.phoneHref}
+                href={client.phoneHref}
                 onClick={() => setOpen(false)}
                 className="inline-flex items-center justify-center gap-2.5 rounded-full bg-ink px-6 py-4 text-[13px] font-medium uppercase tracking-[0.14em] text-bone"
               >
                 <PhoneIcon />
-                {site.phoneDisplay}
+                {client.phoneDisplay}
               </a>
               <a
                 href="#contact"
@@ -273,7 +274,7 @@ export default function SiteHeader() {
                 <ArrowIcon />
               </a>
               <p className="pt-2 text-center font-label text-[10px] uppercase tracking-[0.2em] text-ash">
-                {site.serviceArea}
+                {client.serviceArea}
               </p>
             </div>
           </nav>

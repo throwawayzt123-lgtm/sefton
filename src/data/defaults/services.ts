@@ -10,17 +10,20 @@ export type Service = {
 };
 
 /**
- * Listed in the order supplied by the business.
+ * Default roofing / general-building service set, shared by every demo.
+ * A client can pass its own list through `defineClient({ services })`.
  *
- * `layout` drives the editorial grid: `wide` cards take half a row with a
- * landscape crop, `standard` cards take a quarter row with a portrait crop.
- * The rhythm below fills every row exactly (6+3+3, 3+3+6, 6+6).
+ * `layout` drives the card grid (3 columns from `lg`): `wide` spans 2 columns
+ * with a landscape crop, `standard` takes 1 with a 4:3 crop. The sequence
+ * below alternates wide/standard in pairs, which is what tiles a 3-column
+ * grid with zero gaps (2 + 1 = a full row) — keep new entries in that same
+ * wide/standard/wide/standard rhythm if the count stays even.
  *
  * Imagery is from Unsplash (free to use, no attribution required). Swap any
  * `image` for a photo of your own work when you have one — keep the landscape
- * crop for `wide` and the portrait crop for `standard`.
+ * crop for `wide` and the 4:3 crop for `standard`.
  */
-export const services: Service[] = [
+export const defaultServices: Service[] = [
   {
     id: "new-roof-installation",
     title: "New Roof Installation",
@@ -46,7 +49,7 @@ export const services: Service[] = [
     title: "Cladding Services",
     summary:
       "Exterior cladding supplied and fitted to walls, gables and outbuildings for a clean, weather-resistant finish.",
-    layout: "standard",
+    layout: "wide",
     image:
       "https://images.unsplash.com/photo-1781572316870-1ee918eabca2?auto=format&fit=crop&w=1200&q=70",
     alt: "Timber-clad gable end beneath a tiled roof",
@@ -66,7 +69,7 @@ export const services: Service[] = [
     title: "Insulation Services",
     summary:
       "Loft, roof and wall insulation fitted to help the property hold its heat and stay comfortable through the year.",
-    layout: "standard",
+    layout: "wide",
     image:
       "https://images.unsplash.com/photo-1607400201889-565b1ee75f8e?auto=format&fit=crop&w=1200&q=70",
     alt: "Insulation being fitted between wall studwork",
@@ -76,7 +79,7 @@ export const services: Service[] = [
     title: "Jack & Chassis Services",
     summary:
       "Jacking, levelling and chassis work for park homes, static caravans and lodges, including support and base adjustments.",
-    layout: "wide",
+    layout: "standard",
     image:
       "https://images.unsplash.com/photo-1750698242388-51627cb26a4c?auto=format&fit=crop&w=1600&q=70",
     alt: "Row of park homes on a residential site",
@@ -96,7 +99,7 @@ export const services: Service[] = [
     title: "Interior & Exterior Painting",
     summary:
       "Preparation and painting inside and out — walls and ceilings through to render, woodwork and exterior detail.",
-    layout: "wide",
+    layout: "standard",
     image:
       "https://images.unsplash.com/photo-1693985120993-e9b203ce7631?auto=format&fit=crop&w=1600&q=70",
     alt: "Painting a wall with a roller",
